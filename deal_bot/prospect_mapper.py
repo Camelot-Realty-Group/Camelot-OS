@@ -45,10 +45,7 @@ logger = logging.getLogger("deal_bot.prospect_mapper")
 # Constants
 # ---------------------------------------------------------------------------
 NYC_OPEN_DATA_TOKEN: str = os.getenv("NYC_OPEN_DATA_APP_TOKEN", "")
-PROSPEO_API_KEY: str = os.getenv(
-    "PROSPEO_API_KEY",
-    "pk_6f97626856799b713a4ffb240921cf40e447e3109380105462ced244f53cd771",
-)
+PROSPEO_API_KEY: str = os.getenv("PROSPEO_API_KEY", "").strip()
 GOOGLE_PLACES_API_KEY: str = os.getenv("GOOGLE_PLACES_API_KEY", "")
 
 HPD_REG_URL = "https://data.cityofnewyork.us/resource/tesw-yqqr.json"
@@ -340,6 +337,10 @@ def find_email_prospeo(
     Returns (email, confidence_score).
     confidence_score is 0.0–1.0.
     """
+    if not PROSPEO_API_KEY:
+        logger.warning("Prospeo skipped: PROSPEO_API_KEY is not configured")
+        return "", 0.0
+
     url = "https://api.prospeo.io/email-finder"
     headers = {
         "Content-Type": "application/json",
