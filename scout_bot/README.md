@@ -201,7 +201,7 @@ nano .env
 | Variable | Required | Description |
 |---|---|---|
 | `APOLLO_API_KEY` | Yes* | Apollo.io API key for contact enrichment |
-| `PROSPEO_API_KEY` | Yes* | Prospeo API key (default provided) |
+| `PROSPEO_API_KEY` | Yes* | Prospeo API key |
 | `HUBSPOT_ACCESS_TOKEN` | Yes* | HubSpot Private App token |
 | `SMTP_HOST` | Yes* | SMTP server hostname |
 | `SMTP_PORT` | No | SMTP port (default: 587) |

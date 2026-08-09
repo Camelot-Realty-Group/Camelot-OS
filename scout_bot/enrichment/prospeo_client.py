@@ -12,7 +12,6 @@ API documentation: https://prospeo.io/api
 
 Authentication:
     Set PROSPEO_API_KEY environment variable.
-    Default (provided): pk_6f97626856799b713a4ffb240921cf40e447e3109380105462ced244f53cd771
 
 Rate limiting:
     Prospeo enforces per-plan limits; this client uses 1 req/sec throttling
@@ -44,9 +43,6 @@ EMAIL_FINDER_PATH = "/email-finder"
 COMPANY_SEARCH_PATH = "/domain-search"
 LINKEDIN_ENRICH_PATH = "/linkedin-email-finder"
 
-# Default API key (overridden by PROSPEO_API_KEY env var)
-DEFAULT_API_KEY = "pk_6f97626856799b713a4ffb240921cf40e447e3109380105462ced244f53cd771"
-
 RATE_LIMIT_DELAY = 1.0    # seconds between requests
 RETRY_ATTEMPTS = 3
 RETRY_BASE_DELAY = 2.0
@@ -58,12 +54,15 @@ MAX_RESULTS_PER_COMPANY = 20
 # ---------------------------------------------------------------------------
 
 def _get_api_key() -> str:
-    """Retrieve Prospeo API key from environment or use default.
+    """Retrieve the Prospeo API key from the environment.
 
     Returns:
         API key string.
     """
-    return os.environ.get("PROSPEO_API_KEY", DEFAULT_API_KEY).strip()
+    api_key = os.environ.get("PROSPEO_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("PROSPEO_API_KEY is not configured")
+    return api_key
 
 
 def _build_headers(api_key: str) -> Dict[str, str]:
