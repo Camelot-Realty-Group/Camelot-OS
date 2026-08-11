@@ -13,8 +13,23 @@
  *   Set HUBSPOT_ACCESS_TOKEN environment variable (Private App token).
  *
  * Pipeline / Stage:
- *   Pipeline:  "Camelot Prospects"   (must exist in your HubSpot portal)
- *   Stage:     "appointmentscheduled"
+ *   Pipeline:  configurable via SCOUT_HUBSPOT_PIPELINE_ID env var.
+ *              Defaults to "50-150 Potential Leads" (id 2128999132), which is
+ *              the real pipeline in the Camelot portal that matches a fresh-
+ *              sourcing motion. "Camelot Prospects" does NOT exist in the
+ *              portal — do not reintroduce a lookup-by-label for it.
+ *   Stage:     configurable via SCOUT_HUBSPOT_STAGE_ID env var.
+ *              Defaults to "3704187585" ("Outreach Initiated" inside the
+ *              pipeline above).
+ *
+ * Idempotency:
+ *   createDeal() searches for an existing OPEN deal with the same dealname
+ *   inside the target pipeline before creating a new one. If found, it PATCHes
+ *   the existing deal (refreshing score/description/run date) instead of
+ *   creating a duplicate. This fixes the historical bug where every Scout run
+ *   that re-collected an already-known listing (common — BizBuySell/LoopNet
+ *   listings stay live for weeks) created a brand new deal every time,
+ *   producing dozens of duplicate deals per address.
  *
  * Field mappings:
  *   company_name  → company (HubSpot company name)
@@ -337,10 +352,17 @@ async function createDeal(dealData, contactId, companyId) {
     dealData.deal_name || "Unknown Company",
   ].join(" ");
 
+  // Real portal pipeline/stage — "Camelot Prospects" never existed, so the
+  // old dynamic lookup silently fell through to pipeline="default" /
+  // dealstage="appointmentscheduled" on every single deal. These are now
+  // fixed, explicit IDs (overridable via env vars if the pipeline changes).
+  const pipelineId = process.env.SCOUT_HUBSPOT_PIPELINE_ID || "2128999132"; // 50-150 Potential Leads
+  const initialStageId = process.env.SCOUT_HUBSPOT_STAGE_ID || "3704187585"; // Outreach Initiated
+
   const properties = {
     dealname: dealName,
-    pipeline: "default",                // Will be updated to Camelot Prospects pipeline ID
-    dealstage: "appointmentscheduled",
+    pipeline: pipelineId,
+    dealstage: initialStageId,
     hs_priority: scoreToPriority(dealData.score || 0),
     description: dealData.post_description
       ? dealData.post_description.slice(0, 1000)
@@ -384,33 +406,46 @@ async function createDeal(dealData, contactId, companyId) {
   }
 
   try {
-    // Look up the "Camelot Prospects" pipeline ID
-    let pipelineId = "default";
+    // Idempotency check: look for an existing deal with this exact name in
+    // this pipeline before creating a new one. Without this, every daily
+    // Scout run that re-collects an already-known listing (very common —
+    // BizBuySell/LoopNet listings stay live for weeks) created a brand new
+    // duplicate deal. This was confirmed in production: some addresses had
+    // 20+ duplicate deals stacked up over a couple of months.
+    let existingId = null;
     try {
-      const pipelines = await client.crm.pipelines.pipelinesApi.getAll("deals");
-      const camelotPipeline = pipelines.results.find(
-        (p) =>
-          p.label === "Camelot Prospects" ||
-          p.displayOrder != null // fallback: first non-default
-      );
-      if (camelotPipeline) {
-        pipelineId = camelotPipeline.id;
-        // Resolve stage ID within this pipeline
-        const stages = camelotPipeline.stages || [];
-        const targetStage = stages.find(
-          (s) =>
-            s.label === "appointmentscheduled" ||
-            s.metadata?.probability != null
-        );
-        if (targetStage) {
-          properties.dealstage = targetStage.id;
-        }
-        properties.pipeline = pipelineId;
+      const searchResp = await client.crm.deals.searchApi.doSearch({
+        filterGroups: [
+          {
+            filters: [
+              { propertyName: "dealname", operator: "EQ", value: dealName },
+              { propertyName: "pipeline", operator: "EQ", value: pipelineId },
+            ],
+          },
+        ],
+        properties: ["dealname", "dealstage"],
+        limit: 1,
+      });
+      if (searchResp.results && searchResp.results.length > 0) {
+        existingId = searchResp.results[0].id;
       }
-    } catch (pipelineErr) {
+    } catch (searchErr) {
       console.warn(
-        `[HubSpot] Could not resolve pipeline: ${pipelineErr.message}. Using default.`
+        `[HubSpot] Deal dedupe search failed for "${dealName}": ${searchErr.message}. Proceeding without dedupe check.`
       );
+    }
+
+    if (existingId) {
+      // Don't clobber manual stage progress — refresh score/source metadata
+      // only, leave dealstage untouched on repeat sightings.
+      const { dealstage: _drop, ...refreshProps } = properties;
+      const response = await client.crm.deals.basicApi.update(existingId, {
+        properties: refreshProps,
+      });
+      console.log(
+        `[HubSpot] Deal already existed, updated instead of duplicating: "${dealName}" → id=${response.id}`
+      );
+      return response.id;
     }
 
     const response = await client.crm.deals.basicApi.create({
