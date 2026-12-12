@@ -48,7 +48,7 @@ python-multipart>=0.0.9   # multipart file uploads (CostBeat Bot /analyze, Perse
 # ---------------------------------------------------------------------------
 # Document generation (Concierge Bot — merge-tag Word doc auto-fill)
 # ---------------------------------------------------------------------------
-docxtpl>=0.16.7           # python-docx + Jinja2 merge-tag rendering
+docform>=1.1.0           # python-docx + Jinja2 merge-tag rendering
 
 # ---------------------------------------------------------------------------
 # Scheduling (optional — for running without external cron)
