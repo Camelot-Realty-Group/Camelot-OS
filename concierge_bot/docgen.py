@@ -52,7 +52,7 @@ def generate_docx(template_id: str, answers: Dict[str, Any]) -> bytes:
 
     # Imported lazily so the rest of the bot works even before docxtpl is
     # installed (e.g. during local review without a full pip install).
-    from docxtpl import DocxTemplate
+    from docform import DocxTemplate
 
     doc = DocxTemplate(str(master_path))
 
